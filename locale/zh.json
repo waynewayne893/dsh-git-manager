@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Manager（只读）",
+    "description": "固定项目白名单、分支绑定与哈希链审计的多项目只读 Git 检查。"
+  }
+}

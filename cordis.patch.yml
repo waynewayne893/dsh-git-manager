@@ -1,0 +1,27 @@
+# This bundle patch keeps the plugin disabled by default.
+# Installing/enabling it is a separate, explicit step (see README / QUICK_START).
+#
+# v2.1 adds an opt-in autonomous upload block. It is disabled by default and no
+# project is configured in this distribution. Example (enable only after you have
+# chosen a target project/branch):
+#
+#   config:
+#     enabled: true
+#     auditDir: 'C:\Users\you\.dsh\git-manager\audit'
+#     autonomous:
+#       enabled: true
+#       requireUpstreamInSync: true
+#       secretScan: true
+#       commitTrailer: true
+#       projects:
+#         example-site:
+#           branches: ['feature/preview']
+#           pathPrefixes: ['apps/', 'tests/', 'docs/reports/']
+#           maxFiles: 50
+- insert:
+    - id: dsh-git-manager
+      name: '@local/dsh-git-manager'
+      disabled: true
+      config:
+        enabled: false
+        auditDir: 'C:\Users\you\.dsh\git-manager\audit'

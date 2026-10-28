@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="Git Manager read-only shield">
+  <path d="M32 5 55 14v16c0 14-9.4 24.3-23 29C18.4 54.3 9 44 9 30V14L32 5Z" fill="#1f6feb"/>
+  <path d="M32 11 49 18v12c0 10.7-6.7 18.8-17 23-10.3-4.2-17-12.3-17-23V18l17-7Z" fill="#ffffff" opacity="0.16"/>
+  <path d="m22 32 6.5 6.5L43 24" fill="none" stroke="#ffffff" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Git Manager (Read-only)",
+    "description": "Read-only multi-project Git inspection with a fixed project allowlist, branch binding and hash-chained audit."
+  }
+}

@@ -1,0 +1,43 @@
+{
+  "name": "@local/dsh-git-manager",
+  "version": "2.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Git inspection, approval-gated writes, and opt-in autonomous Commit/Push for DeepSeek Harness (advisory-only boundary)",
+  "license": "MIT",
+  "author": "waynewayne893",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/waynewayne893/dsh-git-manager.git"
+  },
+  "exports": {
+    ".": "./index.js",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": [
+    "index.js",
+    "src/**/*.js",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "QUICK_START.md",
+    "docs/**/*.md",
+    "scripts/**/*.mjs"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "check": "node scripts/static-check.mjs",
+    "test": "node --test",
+    "approve": "node scripts/approve-git-plan.mjs",
+    "smoke:readonly": "node scripts/smoke-readonly.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
