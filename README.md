@@ -1,250 +1,127 @@
-# @local/dsh-git-manager — V2.1 public source
+# DSH Git Manager | DeepSeek Harness Git 管理插件
 
-**Status: public, sanitized distribution copy of the v2.1.0 source.** It ships a generic example
-registry and keeps both `writeEnabled` and `autonomous.enabled` off by default. Point
-`src/project-registry.js` at your own repositories before using any write tool. Enabling the
-`autonomous` block is itself an explicit write authorization: the named branches will be
-committed and pushed by the plugin with no human approval file.
+**A host-only Cordis plugin for DeepSeek Harness: allowlisted Git inspection, hash-chained audit, approval-gated commit/push, and opt-in autonomous upload.**
 
-Host-only Cordis plugin for four example repositories (edit `src/project-registry.js`). It provides eight always-on
-read-only tools, four approval-gated write tools only when `writeEnabled: true`, an opt-in
-autonomous full-auto upload path (`git_upload_plan` / `git_upload`) that is registered whenever the
-plugin is enabled but stays **inert** until `autonomous.enabled: true`, metadata-only untracked
-handling, hash-chained audit, and isolated Commit/Push fixtures.
+面向 DeepSeek Harness 的主机端 Cordis 插件。它只允许操作登记在白名单里的仓库，提供只读 Git 检查、哈希链式审计日志，以及在显式打开开关之后的提交/推送能力。
 
-> **ADVISORY_ONLY.** Neither the approval workflow nor autonomous upload is a production
-> permission boundary. The same OS user can run raw Git/`pwsh` outside the plugin. See
-> `docs/P4_P5_ARCHITECTURE.md`, `docs/SECURITY.md` and `docs/AUTONOMOUS_UPLOAD.md`.
+> **Project status / 项目状态：** 本仓库是 **v2.1.0** 源码的公开净化副本（包名 `@local/dsh-git-manager`，MIT License），不是一份已配置好的生产部署。`src/project-registry.js` 里的四个项目只是示例；使用任何写入工具前，请先改成你自己的仓库路径、origin 与锚点提交。`writeEnabled` 与 `autonomous.enabled` **默认均为关闭**。
 
-## Public distribution copy
+> **ADVISORY_ONLY / 咨询性边界：** 插件与智能体运行在同一操作系统用户下。审批流程和自主上传都**不是**操作系统级权限隔离；同一用户仍可用系统里的 `git` 或 shell 绕过插件。详见 [`docs/SECURITY.md`](docs/SECURITY.md)、[`docs/P4_P5_ARCHITECTURE.md`](docs/P4_P5_ARCHITECTURE.md) 与 [`docs/AUTONOMOUS_UPLOAD.md`](docs/AUTONOMOUS_UPLOAD.md)。
 
-This repository is a sanitized public copy of the v2.1.0 source, not a preconfigured deployment.
+## What this is / 这是什么
 
-- The four projects in `src/project-registry.js` are **examples**. Edit that file to map your
-  own repositories: ids/labels, `commonRoot` / `workspaces[].root` (your real checkout paths),
-  worktree branches, `origin` URLs (`https://github.com/<account>/<repo>.git`, never with
-  embedded credentials) and each repository group's root-commit `anchorCommit` (40 hex chars).
-- `projectId` tool enums are derived from that registry at runtime; write policies live in
-  `src/write-service.js` and `src/proposal.js` if you want different frozen / feature-only /
-  status-only behaviour.
-- **ADVISORY_ONLY:** the plugin runs as the same OS user as the agent. Neither the approval
-  workflow nor autonomous upload is an OS security boundary, and no repository is enabled for
-  autonomous upload in this distribution.
+| | |
+| --- | --- |
+| Runtime | DeepSeek Harness 主机插件（Cordis；`inject: ['tools']`） |
+| Version in this tree | 2.1.0（`package.json`） |
+| Default tools | 8 个只读工具 + 2 个默认不可写入的自主上传工具 |
+| Optional write tools | 4 个 HMAC 审批写入工具（需 `writeEnabled: true`） |
+| Dependencies | 无 npm 依赖、无构建步骤；需要 **Node.js ≥ 20** 与本机 Git |
+| Registry | 固定项目白名单，不接受任意 `cwd` / `repoPath` |
 
-## Tools
+This is **not** a GitHub Releases publisher, a CI bot, or a production access-control system. It inspects and (when explicitly enabled) commits and fast-forward-pushes to `origin` on allowlisted branches.
 
-| Tool | Availability | Purpose |
-|---|---|---|
-| `git_repo_inspect` | always | Root, common dir, HEAD, branch, origin, worktrees, locks, state, config warnings |
-| `git_status` | always | Porcelain v2 status, ahead/behind, bounded entries |
-| `git_remote_verify` | always | Origin binding, anchor, bound branch, live heads/tags |
-| `git_branch_verify` | always | Current/bound branch, detached, upstream, ahead/behind |
-| `git_diff` | always | Unstaged/staged/range diff; no external diff/textconv |
-| `git_audit_query` | always | Read-only audit chain query |
-| `git_update_prepare` | always | Read-only metadata-only update Proposal |
-| `git_update_proposal_inspect` | always | Revalidate Proposal/digest/expiry |
-| `git_commit_prepare` | `writeEnabled` | Exact allowlist/content-hash commit plan |
-| `git_commit_apply` | `writeEnabled` | One-time-approved commit |
-| `git_push_prepare` | `writeEnabled` | Origin/ref/remote-SHA push plan |
-| `git_push_apply` | `writeEnabled` | One-time-approved fast-forward push |
-| `git_upload_plan` | always (plugin enabled) | Read-only autonomous upload preview: policy, exact files/hashes, message/trailer, remote SHA, plan digest. Returns `allowed:false` + `AUTONOMOUS_DISABLED` until configured |
-| `git_upload` | always (plugin enabled) | Autonomous commit + fast-forward push + remote-SHA verification in one call. Throws `AUTONOMOUS_DISABLED` with zero side effects until configured |
+这不是 GitHub Release 发布器，也不是持续集成机器人或生产级权限控制系统。它做的是白名单仓库上的检查，以及在开关打开后向 `origin` 做提交与快进推送。
 
-`writeEnabled` defaults to `false`, so a normal v2.1 install registers the eight read-only tools
-plus the two autonomous tools in their inert state (ten tools total); no write is possible until
-`writeEnabled` or autonomy is explicitly enabled.
-The two autonomous tools are registered whenever the plugin is enabled so the capability stays
-inspectable/diagnosable, but they re-check config at runtime: with `autonomous.enabled: false`
-(the default) `git_upload_plan` returns a blocked plan (`allowed:false`,
-`blockedReasons:[{code:"AUTONOMOUS_DISABLED"}]`) and `git_upload` throws `AUTONOMOUS_DISABLED`
-before any repository or remote access — no write is possible until autonomy is explicitly
-configured. `autonomous.enabled` is independent of `writeEnabled`: neither switch requires the
-other. Prepare/plan tools return `readOnly:true`; apply tools return `readOnly:false` and
-`writePolicy:"approval_required"`; `git_upload` returns `readOnly:false` and
-`writePolicy:"autonomous"`.
+## Tools / 工具
 
-## Safety properties
+| Tool | Availability / 何时可用 | Purpose / 作用 |
+| --- | --- | --- |
+| `git_repo_inspect` | always | 仓库根、common dir、HEAD、分支、origin、worktree、锁与配置告警 |
+| `git_status` | always | Porcelain v2 状态、ahead/behind、有界路径列表 |
+| `git_remote_verify` | always | origin 绑定、锚点、绑定分支、远程 heads/tags（不更新远程引用） |
+| `git_branch_verify` | always | 当前/绑定分支、detached、上游、ahead/behind |
+| `git_diff` | always | 未暂存 / 已暂存 / 范围 diff；禁用外部 diff 与 textconv |
+| `git_audit_query` | always | 只读查询哈希链审计日志（不返回令牌或文件内容） |
+| `git_update_prepare` | always | 只读、元数据级更新提案（不可执行、不授权写入） |
+| `git_update_proposal_inspect` | always | 复验提案摘要与是否过期 |
+| `git_commit_prepare` | `writeEnabled` | 精确文件白名单与内容哈希的提交计划 |
+| `git_commit_apply` | `writeEnabled` | 一次性审批后的提交 |
+| `git_push_prepare` | `writeEnabled` | 针对 origin / 分支引用 / 远程 SHA 的推送计划 |
+| `git_push_apply` | `writeEnabled` | 一次性审批后的快进推送 |
+| `git_upload_plan` | 插件启用即注册 | 只读预览自主上传计划；未配置时返回 `allowed:false` / `AUTONOMOUS_DISABLED` |
+| `git_upload` | 插件启用即注册 | 一次调用完成提交 + 快进推送 + 远程 SHA 校验；未配置时抛出 `AUTONOMOUS_DISABLED` 且无副作用 |
 
-- Fixed four-project registry; no arbitrary `cwd`/`repoPath`.
-- Metadata-only untracked handling: no open/read/hash, no recursion, no symlink/junction follow.
-- Sensitive paths are rejected/redacted before content access.
-- Commit allowlists are exact regular files, independently SHA-256-hashed, with filter/hooks/attr
-  checks and a temporary index.
-- Push is origin-only, branch-ref-only, fast-forward-only; no force/tags/delete/main.
-- Approval is HMAC-bound to project/branch/HEAD/content/remote, one-time, expiring, and replay
-  protected within the plugin.
-- Audit is append-only JSONL with hash chain and redaction.
-- All Commit/Push tests use temporary repositories and a local bare remote; no real project write
-  or GitHub push was performed.
-- v2.1 autonomous upload reuses the same guards and adds: per-project branch allowlist, optional
-  `pathPrefixes` allowlist, runtime re-check of the autonomous switch on every call, one shared
-  write lock with the HMAC tools, secret-content scan of the exact commit bytes, and mandatory
-  post-push remote-SHA verification. No force, rebase, merge, amend, deletion, rename or history
-  rewrite.
+默认安装会注册上述 8 个只读工具，以及 2 个处于惰性状态的自主上传工具（共 10 个）。在显式打开 `writeEnabled` 或 `autonomous.enabled` 之前，插件不能写入仓库。两个自主上传工具与 `writeEnabled` 相互独立：打开其中一个并不自动打开另一个。
 
-## Autonomous upload (v2.1)
+## Safety properties / 安全相关行为
 
-Autonomous upload is **opt-in, host-only and inert by default**. Both tools are registered as soon
-as the plugin is enabled so the planned behavior can be diagnosed, but every call is blocked with
-`AUTONOMOUS_DISABLED` until the user explicitly configures and enables autonomy for a project and
-branch. See `docs/AUTONOMOUS_UPLOAD.md` for the full contract.
+这些是插件内部的策略与正确性检查，不是操作系统边界：
 
-> **What enabling means.** Writing `autonomous.projects` / `autonomous.enabled: true` in the
-> profile patch is an **explicit write authorization**: for the named branch the plugin performs
-> autonomous commit + push **with no human approval file**. It intentionally supersedes the v2.0
-> project policy for that project/branch (including the `example-site` FREEZE and the
-> feature-only defaults). `example-paper` is still config-rejected and hard-blocked,
-> protected branches are still blocked, and the path allowlist + secret scan still apply. Review
-> the diff before enabling, not after.
+- 只接受登记过的项目，不接受任意仓库路径。
+- 未跟踪文件只处理元数据：不打开、不读取、不哈希，不递归，不跟随符号链接。
+- 敏感路径在读取内容前被拒绝或脱敏。
+- 提交白名单必须是普通文件，独立计算 SHA-256，并检查 filter / hooks / attributes；使用临时 index。
+- 推送仅限 `origin`、仅限分支引用、仅限快进；不做 force、打标签、删除引用或推送到受保护分支。
+- HMAC 审批绑定项目、分支、HEAD、内容与远程 SHA，一次性、会过期，并在插件内防止重放。
+- 审计日志为追加写入的 JSONL，带哈希链与脱敏。
+- 测试使用临时仓库和本地裸远程，不会对示例仓库或真实 GitHub 做 add/commit/push。
+- v2.1 自主上传复用上述护栏，并增加：按项目的分支白名单、可选 `pathPrefixes`、每次调用时重新读取开关、与 HMAC 写入工具共享的写入锁、对即将提交字节的密钥扫描，以及推送后必须做的远程 SHA 校验。不做 force、rebase、merge、amend、删除、重命名或改写历史。
 
-```yaml
-# profile patch row config — example only
-config:
-  enabled: true
-  auditDir: 'C:\Users\you\.dsh\git-manager\audit'
-  autonomous:
-    enabled: true
-    requireUpstreamInSync: true
-    secretScan: true
-    commitTrailer: true
-    projects:
-      example-site:
-        branches: ['feature/preview']
-        pathPrefixes: ['apps/', 'tests/', 'docs/reports/']
-        maxFiles: 50
-```
+## Example project policy / 示例项目策略
 
-Usage:
+`src/write-service.js` 里，v2.0 HMAC 审批写入工具对四个示例如下（自主上传由配置里的 `autonomous.projects` 单独授权，见下节）：
+
+| Project | HMAC write tools / 审批写入 |
+| --- | --- |
+| `example-site` | 冻结（`frozen` / `PERSONAL_FREEZE`），提交与推送被阻止 |
+| `example-app` | 仅功能分支（`feature_only`）；受保护分支（如当前的 `main`）被阻止 |
+| `example-model` | 仅功能分支；受保护分支被阻止 |
+| `example-paper` | 仅状态（`status_only`），没有写入路径；自主上传配置也会被拒绝 |
+
+公开副本里，`src/project-registry.js` 将各示例的 `writePolicy` 标为 `none`，路径与 origin 均为占位符（例如 `C:\path\to\workspace\...`、`https://github.com/example-user/...`）。使用前必须改成你自己的仓库。
+
+## Autonomous upload (v2.1) / 自主上传
+
+自主上传是**可选、默认关闭**的。在配置里写入 `autonomous.projects` 并设置 `autonomous.enabled: true`，等于明确授权插件在指定分支上**不经人工审批文件**直接提交并推送。它会有意覆盖该项目/分支上的 v2.0 策略（包括 `example-site` 的冻结）。`example-paper` 仍然被硬阻止，受保护分支仍然被阻止，路径白名单与密钥扫描仍然生效。请在打开之前审查配置，而不是打开之后。
+
+完整约定、失败码与关闭步骤见 [`QUICK_START.md`](QUICK_START.md) 与 [`docs/AUTONOMOUS_UPLOAD.md`](docs/AUTONOMOUS_UPLOAD.md)。简要流程：
 
 ```text
 git_upload_plan { projectId, workspaceId?, paths: ["exact/file"], message: "..." }
 git_upload      { projectId, workspaceId?, paths: ["exact/file"], message: "..." }
 ```
 
-`git_upload_plan` is read-only and returns `allowed`/`blockedReasons`; run it first. `git_upload`
-re-runs the full plan, commits the exact allowlist through a temporary index, fast-forward pushes
-to `origin`, and verifies the remote SHA equals the new commit. If the push fails after the commit
-was created it throws `PUSH_FAILED_AFTER_COMMIT` and keeps the local commit for inspection — no
-rollback, amend, force or automatic retry. To switch autonomy off, set `autonomous.enabled: false`
-(or remove the block) and restart DSH: both tools stay registered but every call is blocked with
-`AUTONOMOUS_DISABLED` and has zero side effects. Disable the whole plugin (`enabled: false`) or
-uninstall it if the tools must disappear from the tool list.
+先跑只读的 `git_upload_plan`。`git_upload` 会重新做完整规划（不信任上一次预览），经临时 index 提交精确白名单，快进推送到 `origin`，并在远程 SHA 与新提交一致后才视为成功。若提交已创建但推送失败，会抛出 `PUSH_FAILED_AFTER_COMMIT` 并保留本地提交供检查——插件不会回滚、amend、force 或自动重试。
 
-**Honesty boundary:** enabling autonomy removes the human approval file from the loop by design.
-It is a plugin policy/correctness/audit layer, **not an OS security boundary** — the same Windows
-user can bypass it with `pwsh` and raw `git`. No real repository is enabled in this release.
+## How to use / 使用方法
 
-## Project policy
+1. 需要 **Node.js ≥ 20** 和本机 Git。Git 可执行文件的解析顺序是：环境变量 `DSH_GIT_MANAGER_GIT_PATH`，否则常见的 Git for Windows 路径（`C:\Program Files\Git\cmd\git.exe`、`D:\Git\cmd\git.exe`）。如果找不到 Git，插件会以 `GIT_NOT_FOUND` 失败关闭。若 Git 不在上述默认位置（包括非 Windows 环境），请设置该环境变量。
+2. 编辑 [`src/project-registry.js`](src/project-registry.js)：项目 id/标签、`commonRoot` / `workspaces[].root`、worktree 分支、不含凭据的 `origin` URL，以及每个仓库组的根提交 `anchorCommit`（40 位十六进制）。
+3. 按 DeepSeek Harness / Cordis 的方式安装主机插件。本树提供 [`cordis.patch.yml`](cordis.patch.yml)，其中 `disabled: true` 且 `enabled: false`。仓库里没有单独的安装脚本；人工审批与自主上传的操作步骤见 [`QUICK_START.md`](QUICK_START.md)。
+4. 本地检查（会创建临时 Git 仓库和本地裸远程，不会对真实仓库或示例仓库做写入）：
 
-| Project | Write status |
-|---|---|
-| example-site | FROZEN; commit/push blocked; manual push gate remains |
-| example-app | feature-branch-only; current `main` blocked |
-| example-model | feature-branch-only + explicit allowlist; current `main` blocked |
-| example-paper | status-only; no write path (autonomous config is rejected) |
-
-The table above describes the **v2.0 HMAC approval tools**. Autonomous upload is authorized by its
-own explicit `autonomous.projects` entry: `example-paper` stays hard-blocked and protected
-branches stay blocked, but naming another project/branch there (including `example-site`)
-intentionally permits the plugin to commit and push that branch without a human approval file.
-Treat editing the `autonomous` block as a write authorization.
-
-## Layout
-
-```text
-dsh-git-manager/
-├── index.js                     Host plugin entry
-├── package.json                 no dependencies, no build step
-├── cordis.patch.yml             disabled by default
-├── QUICK_START.md               human workflow (v2.0 approval + v2.1 autonomous)
-├── README.md
-├── src/
-│   ├── config.js                runtime config, writeEnabled/autonomous false by default
-│   ├── project-registry.js      frozen four-project allowlist
-│   ├── policy.js                path/origin/anchor/branch checks
-│   ├── git-commands.js          argv builders (read-only + write paths)
-│   ├── git-runner.js            execFile runner, no shell
-│   ├── parsers.js               porcelain v2, ls-remote, worktree parsers
-│   ├── repository.js            read-only repository service
-│   ├── proposal.js              metadata-only Proposal generation
-│   ├── approval.js              HMAC plans, one-time approval store
-│   ├── write-lock.js            project/workspace lock
-│   ├── write-service.js         commit/push prepare+apply executors
-│   ├── write-tools.js           four conditional HMAC tools
-│   ├── autonomous-policy.js     v2.1 autonomous config/policy/secret scan helpers
-│   ├── autonomous-service.js    v2.1 plan()/upload() orchestration
-│   ├── autonomous-tools.js      v2.1 git_upload_plan / git_upload tools
-│   ├── tools.js                 eight always-on tools
-│   ├── audit.js                 redaction + hash chain
-│   ├── plugin.js                apply(), tool registration
-│   └── errors.js
-├── test/                        isolated unit + write fixture tests
-│   └── acceptance/              independent acceptance matrix
-├── scripts/
-│   ├── static-check.mjs
-│   ├── approve-git-plan.mjs     human approval CLI
-│   ├── smoke-readonly.mjs
-│   └── package-release.mjs      v2.1 release tarball builder
-├── docs/
-│   ├── API.md
-│   ├── SECURITY.md
-│   ├── P4_P5_ARCHITECTURE.md
-│   ├── AUTONOMOUS_UPLOAD.md
-│   └── RELEASE_NOTES_2.1.0.md
-└── releases/                    local build output (git-ignored)
-```
-
-## Local checks
-
-```powershell
+```bash
 node scripts/static-check.mjs
 node --test
 ```
 
-`node --test` creates temporary Git repositories and a local bare remote. It never targets the
-example repositories or any real repository for add/commit/push. The full suite takes about
-three minutes.
+也可使用 `npm test` / `npm run check`（见 `package.json`）。
 
-Git is resolved from `DSH_GIT_MANAGER_GIT_PATH` when that environment variable is set, otherwise
-from the common Git-for-Windows install paths (`C:\Program Files\Git\cmd\git.exe`,
-`D:\Git\cmd\git.exe`). Set the variable if your Git executable lives elsewhere; if no Git is found
-the plugin fails closed with `GIT_NOT_FOUND`.
+打包发布包（先校验并默认跑测试）：
 
-## Packaging
-
-No dependencies, no install script, no build step. `cordis.patch.yml` keeps `enabled: false`.
-`writeEnabled` and `autonomous.enabled` are false by default; a normal install registers the eight
-read-only tools plus the two inert autonomous tools, and no write is possible until a switch is
-explicitly enabled.
-
-Build a release tarball with:
-
-```powershell
-node scripts/package-release.mjs              # validates, runs node --test, npm pack
-node scripts/package-release.mjs --skip-tests # packaging only
+```bash
+node scripts/package-release.mjs
 ```
 
-Artifacts (local build output, git-ignored): `releases/local-dsh-git-manager-2.1.0.tgz` and
-`releases/RELEASE_MANIFEST_2.1.0.json` (tarball SHA-256, size, file list summary). Keep release
-artifacts; do not overwrite a frozen tarball.
+产物写到本地、被 git 忽略的 `releases/` 目录，不是 GitHub Release。
 
-## Compatibility with v2.0
+## Documentation / 文档
 
-- Package name, `index.js`, `inject: ['tools']`, `cordis.patch.yml` row id `dsh-git-manager` and
-  the existing v2.0 config keys are unchanged.
-- Read-only tools and the four HMAC write tools keep their v2.0 contracts; the write service
-  refactor only exposes internal executors for the autonomous service.
-- An existing v2.0 profile config loads unchanged; all new config is optional and autonomous is
-  disabled by default.
-- Rollback: reinstall the frozen `2.0.0-rc.1` tarball (SHA-256
-  `0A8F81D1B01250AD3E23A3179E583F757720F57022AD8C8A6D8FA2CD153AA9D4`) and remove the
-  `autonomous` block from the plugin config.
+| Document | 内容 |
+| --- | --- |
+| [QUICK_START.md](QUICK_START.md) | 人工审批工作流与 v2.1 自主上传操作说明 |
+| [docs/API.md](docs/API.md) | 工具契约 |
+| [docs/SECURITY.md](docs/SECURITY.md) | 安全模型与已知边界 |
+| [docs/P4_P5_ARCHITECTURE.md](docs/P4_P5_ARCHITECTURE.md) | 架构说明 |
+| [docs/AUTONOMOUS_UPLOAD.md](docs/AUTONOMOUS_UPLOAD.md) | 自主上传完整约定 |
+| [docs/RELEASE_NOTES_2.1.0.md](docs/RELEASE_NOTES_2.1.0.md) | 2.1.0 发行说明 |
+| [DESIGN_V2.1_AUTONOMOUS_UPLOAD.md](DESIGN_V2.1_AUTONOMOUS_UPLOAD.md) | v2.1 设计记录 |
 
-See:
-- `QUICK_START.md`
-- `DESIGN_V2.1_AUTONOMOUS_UPLOAD.md`
-- `docs/AUTONOMOUS_UPLOAD.md`
-- `docs/API.md`
-- `docs/SECURITY.md`
-- `docs/P4_P5_ARCHITECTURE.md`
-- `docs/RELEASE_NOTES_2.1.0.md`
+## License / 许可
+
+[MIT](LICENSE) © 2026 waynewayne893.
+
+---
+
+*DeepSeek Harness plugin · Git inspection · Hash-chained audit · Advisory-only write path*
